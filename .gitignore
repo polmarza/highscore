@@ -1,0 +1,19 @@
+# Dependencias
+node_modules/
+
+# Wrangler: estado local, D1 local, caches y builds
+.wrangler/
+.dev.vars
+.dev.vars.*
+dist/
+
+# Lockfile: la plantilla se copia a proyectos ajenos, cada uno resuelve el suyo
+package-lock.json
+pnpm-lock.yaml
+yarn.lock
+
+# Sistema y editores
+.DS_Store
+*.log
+.idea/
+.vscode/

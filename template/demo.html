@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ranking Kit · demo</title>
+<style>
+  :root {
+    --brand: #7665ff;
+    --ink: #1a1a1f;
+    --muted: #6b6b76;
+    --line: #e6e6ec;
+    --bg: #fafafc;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 2rem 1rem;
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    color: var(--ink); background: var(--bg); line-height: 1.5;
+  }
+  .layout {
+    max-width: 900px; margin: 0 auto;
+    display: grid; grid-template-columns: 1fr 320px; gap: 2rem; align-items: start;
+  }
+  @media (max-width: 760px) { .layout { grid-template-columns: 1fr; } }
+  h1 { font-size: 1.5rem; margin: 0 0 0.25rem; }
+  .sub { color: var(--muted); margin: 0 0 1.5rem; font-size: 0.95rem; }
+  .card {
+    background: #fff; border: 1px solid var(--line);
+    border-radius: 16px; padding: 1.5rem;
+  }
+  fieldset { border: none; padding: 0; margin: 0 0 1.5rem; }
+  legend { font-weight: 600; padding: 0; margin-bottom: 0.6rem; }
+  label { display: flex; gap: 0.5rem; align-items: center; padding: 0.35rem 0; cursor: pointer; }
+  input[type="text"] {
+    width: 100%; font: inherit; padding: 0.6rem 0.75rem;
+    border: 1px solid var(--line); border-radius: 8px;
+  }
+  input[type="text"]:focus { outline: 2px solid var(--brand); outline-offset: 1px; }
+  .avatars { display: flex; gap: 0.4rem; flex-wrap: wrap; }
+  .avatars button {
+    font-size: 1.4rem; line-height: 1; padding: 0.4rem 0.5rem; cursor: pointer;
+    background: #fff; border: 1px solid var(--line); border-radius: 10px;
+  }
+  .avatars button[aria-pressed="true"] {
+    border-color: var(--brand); background: #f1eeff;
+  }
+  .send {
+    font: inherit; font-weight: 600; cursor: pointer; width: 100%;
+    background: var(--brand); color: #fff; border: none;
+    border-radius: 10px; padding: 0.75rem 1rem;
+  }
+  .send:disabled { opacity: 0.5; cursor: not-allowed; }
+  .result {
+    margin-top: 1rem; padding: 0.9rem 1rem; border-radius: 10px;
+    background: #f1eeff; border: 1px solid #d9d2ff; font-size: 0.95rem;
+  }
+  .result.error { background: #ffefef; border-color: #ffd0d0; }
+  .hint { font-size: 0.8rem; color: var(--muted); margin-top: 0.4rem; }
+  .nota {
+    font-size: 0.85rem; color: var(--muted); margin: 0 0 1.5rem;
+    border-left: 3px solid var(--line); padding-left: 0.9rem;
+  }
+
+  /* El widget adopta el diseño de la página desde aquí */
+  ranking-board {
+    --ranking-color-accent: var(--brand);
+    --ranking-color-surface: #fff;
+    --ranking-color-text: var(--ink);
+    --ranking-border: 1px solid var(--line);
+    --ranking-radius: 16px;
+    --ranking-padding: 1.25rem;
+    --ranking-row-bg-alt: #f7f7fa;
+    --ranking-row-bg-me: #ece9ff;
+    --ranking-row-radius: 10px;
+  }
+</style>
+</head>
+<body>
+
+<div class="layout">
+  <main>
+    <h1>El cuestionario del libro</h1>
+    <p class="sub">Responde y entra en el ranking. Puedes reintentar: solo se guarda tu mejor marca.</p>
+
+    <p class="nota">
+      Estas preguntas son de esta página, no del kit: están escritas en el HTML
+      de abajo y se corrigen en su JavaScript. El ranking solo recibe el nombre,
+      el avatar y la puntuación final. Sustituye todo esto por lo que ya tengas
+      en tu web.
+    </p>
+
+    <div class="card">
+      <!-- Tus preguntas, tu HTML, tu idioma. El kit no las conoce. -->
+      <fieldset>
+        <legend>1 · ¿En qué capítulo aparece por primera vez el faro?</legend>
+        <label><input type="radio" name="q1" value="uno"> Capítulo uno</label>
+        <label><input type="radio" name="q1" value="dos"> Capítulo dos</label>
+        <label><input type="radio" name="q1" value="tres"> Capítulo tres</label>
+        <label><input type="radio" name="q1" value="cuatro"> Capítulo cuatro</label>
+      </fieldset>
+
+      <fieldset>
+        <legend>2 · ¿Qué dos objetos guarda la protagonista? (hay que acertar los dos)</legend>
+        <label><input type="checkbox" name="q2" value="brujula"> La brújula</label>
+        <label><input type="checkbox" name="q2" value="reloj"> El reloj</label>
+        <label><input type="checkbox" name="q2" value="carta"> La carta</label>
+        <label><input type="checkbox" name="q2" value="llave"> La llave</label>
+      </fieldset>
+
+      <fieldset>
+        <legend>3 · ¿Cómo se llama el barco?</legend>
+        <input type="text" id="q3" placeholder="Escribe tu respuesta" autocomplete="off">
+        <p class="hint">No importan mayúsculas ni acentos.</p>
+      </fieldset>
+
+      <fieldset>
+        <legend>Tu nombre</legend>
+        <input type="text" id="name" maxlength="20" placeholder="Cómo quieres aparecer" autocomplete="off">
+      </fieldset>
+
+      <fieldset>
+        <legend>Tu avatar</legend>
+        <div class="avatars" id="avatars"></div>
+      </fieldset>
+
+      <button class="send" id="send">Enviar respuestas</button>
+      <div id="result"></div>
+    </div>
+  </main>
+
+  <aside>
+    <ranking-board limit="10" poll="30"></ranking-board>
+  </aside>
+</div>
+
+<!--
+  ENDPOINT: en local es http://localhost:8787 (npm run dev).
+  Al desplegar, cambia esta URL por la de tu Worker en los DOS sitios:
+  el src del script de abajo y la constante ENDPOINT.
+-->
+<script src="http://localhost:8787/widget.js" defer></script>
+
+<script>
+  const ENDPOINT = "http://localhost:8787";
+
+  // ---------------------------------------------------------------
+  // Corrección: esto es TUYO, vive en tu web y el kit no lo conoce.
+  // Cámbialo por la lógica que ya tengas (un juego, un test, lo que sea).
+  // ---------------------------------------------------------------
+  const limpiar = (t) => String(t).normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "").toLowerCase()
+    .replace(/[^a-z0-9\s]/g, "").replace(/\s+/g, " ").trim();
+
+  function calcularPuntuacion() {
+    let puntos = 0;
+
+    const q1 = document.querySelector('input[name="q1"]:checked');
+    if (q1 && q1.value === "tres") puntos += 10;
+
+    const q2 = [...document.querySelectorAll('input[name="q2"]:checked')]
+      .map(i => i.value).sort().join(",");
+    if (q2 === "brujula,llave") puntos += 15;
+
+    if (["la sombra", "sombra"].includes(limpiar(document.getElementById("q3").value)))
+      puntos += 20;
+
+    return puntos;
+  }
+
+  // ---------------------------------------------------------------
+  // A partir de aquí empieza el kit: avatares, envío y ranking.
+  // ---------------------------------------------------------------
+  let chosen = null;
+
+  async function cargarAvatares() {
+    const res = await fetch(ENDPOINT + "/api/config");
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const cfg = await res.json();
+
+    document.getElementById("name").maxLength = cfg.maxNameLength;
+
+    const box = document.getElementById("avatars");
+    box.innerHTML = "";
+    Object.entries(cfg.avatars || {}).forEach(([id, glyph], i) => {
+      if (i === 0) chosen = id;
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = glyph;
+      b.setAttribute("aria-pressed", String(id === chosen));
+      b.setAttribute("aria-label", id);
+      b.onclick = () => {
+        chosen = id;
+        [...box.children].forEach(c => c.setAttribute("aria-pressed", String(c === b)));
+      };
+      box.appendChild(b);
+    });
+  }
+
+  document.getElementById("send").onclick = async (e) => {
+    const btn = e.currentTarget;
+    const out = document.getElementById("result");
+
+    btn.disabled = true;
+    out.innerHTML = "";
+
+    try {
+      // Esta es la unica llamada al kit.
+      const r = await RankingKit.submit({
+        name: document.getElementById("name").value,
+        avatar: chosen,
+        score: calcularPuntuacion(),
+        endpoint: ENDPOINT
+      });
+
+      out.className = "result";
+      out.innerHTML =
+        "<strong>" + r.score + " de " + r.maxScore + " puntos.</strong> " +
+        (r.improved
+          ? "Estás en la posición " + r.rank + " de " + r.totalPlayers + "."
+          : "Tu mejor marca sigue siendo " + r.bestScore +
+            ", así que el ranking no cambia.");
+    } catch (err) {
+      out.className = "result error";
+      out.textContent = err.message;
+    } finally {
+      btn.disabled = false;
+    }
+  };
+
+  cargarAvatares().catch(() => {
+    document.getElementById("avatars").innerHTML =
+      '<p class="hint">No se pudo conectar con ' + ENDPOINT +
+      '. ¿Está arrancado <code>npm run dev</code>?</p>';
+  });
+</script>
+
+</body>
+</html>

@@ -1,0 +1,174 @@
+(() => {
+  if (customElements.get("ranking-board")) return;
+
+  const ORIGIN = new URL(document.currentScript?.src || location.href).origin;
+
+  // Los emojis de avatar los define src/config.js y llegan en la respuesta de
+  // /api/leaderboard. Aqui solo queda el generico para ids desconocidos.
+  const FALLBACK_GLYPH = "\u{1F464}";
+
+  const STYLES = [
+    ':host{display:block;font-family:var(--ranking-font,inherit);',
+    'color:var(--ranking-color-text,currentColor);container-type:inline-size}',
+    '.board{background:var(--ranking-color-surface,transparent);',
+    'border:var(--ranking-border,1px solid rgba(128,128,128,.2));',
+    'border-radius:var(--ranking-radius,12px);padding:var(--ranking-padding,1rem)}',
+    '.head{display:flex;align-items:baseline;justify-content:space-between;',
+    'gap:.5rem;margin-bottom:.75rem}',
+    '.title{font-size:var(--ranking-title-size,1.1rem);font-weight:600;margin:0}',
+    '.count{font-size:.8rem;opacity:.65}',
+    'ol{list-style:none;margin:0;padding:0;display:grid;gap:var(--ranking-row-gap,.25rem)}',
+    'li{display:grid;grid-template-columns:2.2rem auto 1fr auto;align-items:center;',
+    'gap:.6rem;padding:var(--ranking-row-padding,.5rem .6rem);',
+    'border-radius:var(--ranking-row-radius,8px);background:var(--ranking-row-bg,transparent)}',
+    'li:nth-child(odd){background:var(--ranking-row-bg-alt,rgba(128,128,128,.06))}',
+    'li[data-me="true"]{background:var(--ranking-row-bg-me,rgba(120,100,255,.14));',
+    'outline:1px solid var(--ranking-color-accent,rgba(120,100,255,.5))}',
+    '.pos{font-variant-numeric:tabular-nums;font-weight:600;opacity:.7;font-size:.9rem}',
+    'li:nth-child(1) .pos,li:nth-child(2) .pos,li:nth-child(3) .pos{opacity:1;',
+    'color:var(--ranking-color-accent,inherit)}',
+    '.avatar{font-size:1.25rem;line-height:1}',
+    '.name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+    '.score{font-variant-numeric:tabular-nums;font-weight:600}',
+    '.state{padding:1rem 0;opacity:.7;font-size:.9rem;text-align:center}',
+    '.skeleton{height:2.2rem;border-radius:8px;background:rgba(128,128,128,.12);',
+    'animation:pulse 1.4s ease-in-out infinite}',
+    '@keyframes pulse{50%{opacity:.45}}',
+    'button.retry{font:inherit;cursor:pointer;margin-top:.5rem;background:none;',
+    'border:1px solid currentColor;border-radius:6px;padding:.3rem .7rem;color:inherit}',
+    '@container (max-width:320px){li{grid-template-columns:1.8rem auto 1fr auto;',
+    'gap:.4rem;font-size:.9rem}}'
+  ].join("");
+
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => (
+    { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+  const norm = (s) => String(s).normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+
+  class RankingBoard extends HTMLElement {
+    static get observedAttributes() { return ["limit", "highlight", "poll", "board-title"]; }
+
+    constructor() {
+      super();
+      this.attachShadow({ mode: "open" });
+      this._timer = null;
+    }
+
+    connectedCallback() { this.render(); this.load(); this.schedule(); }
+    disconnectedCallback() { clearInterval(this._timer); }
+    attributeChangedCallback() {
+      if (this.shadowRoot.childElementCount) { this.load(); this.schedule(); }
+    }
+
+    get endpoint() { return this.getAttribute("endpoint") || ORIGIN; }
+    get limit() { return parseInt(this.getAttribute("limit") || "20", 10) || 20; }
+    get highlight() { return this.getAttribute("highlight") || ""; }
+
+    schedule() {
+      clearInterval(this._timer);
+      const poll = parseInt(this.getAttribute("poll") || "0", 10);
+      if (poll > 0) this._timer = setInterval(() => this.load(), poll * 1000);
+    }
+
+    render() {
+      const style = document.createElement("style");
+      style.textContent = STYLES;
+      const wrap = document.createElement("div");
+      wrap.className = "board";
+      wrap.innerHTML = '<div class="head"><h3 class="title"></h3>' +
+        '<span class="count"></span></div><div class="body"></div>';
+      this.shadowRoot.replaceChildren(style, wrap);
+      this._title = wrap.querySelector(".title");
+      this._count = wrap.querySelector(".count");
+      this._body = wrap.querySelector(".body");
+      this.showSkeleton();
+    }
+
+    showSkeleton() {
+      const n = Math.min(this.limit, 5);
+      const rows = new Array(n).fill('<li class="skeleton"></li>').join("");
+      this._body.innerHTML = "<ol>" + rows + "</ol>";
+    }
+
+    // load({fresh:true}) salta la cache de 10s del endpoint. Se usa justo
+    // despues de enviar una puntuacion: sin esto el participante releeria la
+    // version cacheada y no se veria a si mismo hasta diez segundos despues.
+    async load(opts) {
+      try {
+        let url = this.endpoint + "/api/leaderboard?limit=" + this.limit;
+        if (opts && opts.fresh) url += "&t=" + Date.now();
+        const res = await fetch(url, opts && opts.fresh ? { cache: "no-store" } : undefined);
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        const data = await res.json();
+        this.paint(data);
+        this.dispatchEvent(new CustomEvent("ranking:loaded",
+          { detail: data, bubbles: true }));
+      } catch (err) {
+        this._body.innerHTML = '<div class="state">No se pudo cargar el ranking.' +
+          '<br><button class="retry">Reintentar</button></div>';
+        this._body.querySelector(".retry").onclick = () => {
+          this.showSkeleton(); this.load({ fresh: true });
+        };
+      }
+    }
+
+    paint(data) {
+      this._title.textContent = this.getAttribute("board-title") || data.title || "Ranking";
+      this._count.textContent = data.totalPlayers === 1
+        ? "1 participante" : data.totalPlayers + " participantes";
+
+      if (!data.entries || !data.entries.length) {
+        this._body.innerHTML =
+          '<div class="state">Todavia no hay puntuaciones. Se el primero.</div>';
+        return;
+      }
+
+      const me = this.highlight ? norm(this.highlight) : "";
+      const glyphs = data.avatars || {};
+      const rows = data.entries.map((e) => {
+        const g = glyphs[e.avatar];
+        const glyph = esc(typeof g === "string" ? g : FALLBACK_GLYPH);
+        const isMe = me && norm(e.name) === me;
+        return '<li data-me="' + (isMe ? "true" : "false") + '">' +
+          '<span class="pos">' + e.position + '</span>' +
+          '<span class="avatar" aria-hidden="true">' + glyph + '</span>' +
+          '<span class="name">' + esc(e.name) + '</span>' +
+          '<span class="score">' + e.score + '</span></li>';
+      }).join("");
+
+      this._body.innerHTML = "<ol>" + rows + "</ol>";
+    }
+  }
+
+  customElements.define("ranking-board", RankingBoard);
+
+  window.RankingKit = {
+    endpoint: ORIGIN,
+    // submit({name, avatar, score})   -> modo "client": tu web ya la ha calculado
+    // submit({name, avatar, answers}) -> modo "quiz": corrige el servidor
+    async submit(opts) {
+      const base = opts.endpoint || ORIGIN;
+      const body = {
+        name: opts.name,
+        avatar: opts.avatar,
+        turnstileToken: opts.turnstileToken
+      };
+      if (opts.answers !== undefined) body.answers = opts.answers;
+      if (opts.score !== undefined) body.score = opts.score;
+
+      const res = await fetch(base + "/api/submit", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body)
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Error al enviar la puntuacion.");
+      document.querySelectorAll("ranking-board").forEach((el) => {
+        el.setAttribute("highlight", opts.name);
+        el.load({ fresh: true });
+      });
+      return data;
+    }
+  };
+})();
