@@ -36,7 +36,7 @@ Se cambia de uno a otro con una línea en `config.js`.
 Copia la carpeta de la skill a tu directorio de skills de Claude Code:
 
 ```bash
-git clone https://github.com/HombreFeliz/highscore.git ~/.claude/skills/highscore
+git clone https://github.com/polmarza/highscore.git ~/.claude/skills/highscore
 ```
 
 Para usarla solo en un proyecto, cópiala en `.claude/skills/` dentro de ese proyecto en vez de en `~/.claude/skills/`.
